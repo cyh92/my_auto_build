@@ -1,0 +1,171 @@
+name: 构建Media3
+
+# ======================= 【可修改变量】 =======================
+env:
+  REPO_URL: FongMi/media  # GitHub仓库地址
+  GITEE_REPO_URL: cyh92/media
+# ==============================================================
+
+on:
+  workflow_dispatch:  # 手动触发
+    inputs:
+      repo_source:
+        description: 代码仓库来源
+        type: choice
+        options:
+          - GitHub
+          - Gitee
+        required: true
+        default: GitHub
+      target_branch:
+        description: 'Media3 要编译的分支名'
+        required: true
+        default: 'release-1.11.0-fongmi'
+        type: string
+      aar_dir_name:
+        description: 'AAR收集目录名称（对应原来 media_aars）'
+        required: true
+        default: 'media_aars'
+        type: string
+      delrow:
+        description: '删除示例demo和test测试模块（减小编译范围）'
+        required: true
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout 当前主仓库代码
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+
+      - name: Checkout Media3 GitHub 源码
+        if: inputs.repo_source == 'GitHub'
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.REPO_URL }}
+          ref: ${{ inputs.target_branch }}
+          fetch-depth: 1
+          path: media
+          submodules: true
+
+      - name: Clone Media3 Gitee 源码
+        if: inputs.repo_source == 'Gitee'
+        run: |
+          git clone -b ${{ inputs.target_branch }} --depth 1 https://cyh92:${{ secrets.MY_GITEE_TOKEN }}@gitee.com/${{ env.GITEE_REPO_URL }}.git media
+
+      # ====================== 替换 Gradle 下载源为腾讯云 ======================
+      - name: Replace Gradle Distribution URL with Tencent Mirror
+        run: |
+          GRADLE_PROPS="media/gradle/wrapper/gradle-wrapper.properties"
+          if [ -f "$GRADLE_PROPS" ]; then
+            sed -i 's|services.gradle.org/distributions|mirrors.cloud.tencent.com/gradle|g' "$GRADLE_PROPS"
+            echo "✅ 已替换 Gradle 下载源为腾讯云镜像"
+            cat "$GRADLE_PROPS"
+          else
+            echo "⚠️ 未找到 gradle-wrapper.properties 文件，跳过替换"
+          fi
+      # ====================================================================
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: gradle
+
+      - name: 移除Demo/Test模块（delrow=true启用）
+        if: inputs.delrow==true
+        run: |
+          cd media
+          # sed -i 原地修改，删除指定行范围
+          sed -i '211,244d' build-logic-settings/src/main/kotlin/androidx/media3/buildlogic/Media3Modules.kt
+          rm -rf demos
+          rm -rf libraries/test*
+          echo "✅ Demo、test目录已移除，模块配置已修改"
+
+      - name: Media3 编译 assembleRelease
+        working-directory: ./media
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease
+        shell: bash
+
+      - name: Get current date
+        id: date
+        run: echo "datetime=$(date +%Y%m%d%H%M%S%3N)" >> $GITHUB_OUTPUT
+
+      - name: 通过move.txt列表收集aar
+        working-directory: ./media
+        run: |
+          AAR_DIR="${{ inputs.aar_dir_name }}"
+          mkdir -p "$AAR_DIR"
+          COLLECT_COUNT=0
+          if [ -f "move.txt" ]; then
+            echo "✅ 检测到 move.txt，开始按列表收集"
+            echo "=== move.txt 内容 ==="
+            cat move.txt
+            echo "======================"
+            while IFS= read -r aar_name || [ -n "$aar_name" ]; do
+              aar_name=$(echo "$aar_name" | tr -d '\r' | xargs)
+              if [ -z "$aar_name" ]; then
+                echo "⏭ 跳过空行"
+                continue
+              fi
+              echo "🔍 正在查找文件：$aar_name"
+              FOUND=$(find ./libraries -name "$aar_name" -type f)
+              if [ -z "$FOUND" ]; then
+                echo "❌ 未找到 $aar_name"
+                continue
+              fi
+              echo "$FOUND"
+              find ./libraries -name "$aar_name" -type f -exec cp {} "$AAR_DIR/" \;
+              COLLECT_COUNT=$((COLLECT_COUNT+1))
+            done < move.txt
+            echo "📋 move.txt模式，一共收集到 ${COLLECT_COUNT} 个AAR"
+          else
+            echo "未找到 move.txt，递归复制 libraries 下所有AAR文件（不限层级）"
+            find ./libraries -name "*.aar" -type f -exec cp {} "$AAR_DIR/" \;
+          fi
+          echo "===== 已收集的AAR文件列表 ====="
+          ls -la "$AAR_DIR/"
+
+          # 复制目录到工作根目录
+          cp -r "$AAR_DIR" "${GITHUB_WORKSPACE}/"
+
+      - name: 提交AAR目录变更到当前仓库
+        working-directory: ${{ github.workspace }}
+        run: |
+          AAR_DIR="${{ inputs.aar_dir_name }}"
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git add "$AAR_DIR/"
+          if git diff --cached --quiet; then
+            echo "ℹ️ $AAR_DIR 无文件变更，跳过提交推送"
+          else
+            git commit -m "🤖 自动更新收集的AAR包 $AAR_DIR"
+            git push
+          fi
+
+      # 打包 ZIP
+      - name: Zip all AARs
+        run: |
+          AAR_DIR="${{ inputs.aar_dir_name }}"
+          cd "$AAR_DIR"
+          zip -q -r Media3-AARs.zip *.aar
+          mv Media3-AARs.zip ../
+
+      # 创建 Release 并上传
+      - name: Create Release and Upload All
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-Media3-${{ steps.date.outputs.datetime }}
+          name: ${{ inputs.target_branch }}-Release AAR Media3-${{ steps.date.outputs.datetime }}
+          files: |
+            Media3-AARs.zip
+            ${{ inputs.aar_dir_name }}/*.aar
