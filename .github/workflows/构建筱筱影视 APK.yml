@@ -7,7 +7,7 @@ on:
         add_suffix:
           description: '是否追加包名后缀（.cyh）'
           required: true
-          default: true
+          default: false
           type: boolean  # 这就是复选框！
         url:
           description: '请输入仓库地址'
@@ -36,7 +36,7 @@ on:
           description: '是否同步发布到 Gitee Release'
           required: false
           type: boolean
-          default: true
+          default: false
 run-name: 构建筱筱影视 ${{ github.event.inputs.branch }}
 
 jobs:
