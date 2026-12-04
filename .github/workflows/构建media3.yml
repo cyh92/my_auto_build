@@ -34,7 +34,7 @@ on:
 
 permissions:
   contents: write
-
+run-name: 构建Media3 ${{ github.event.inputs.target_branch }}
 jobs:
   build:
     runs-on: ubuntu-latest
