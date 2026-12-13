@@ -57,7 +57,7 @@ jobs:
       - name: Clone Media3 Gitee 源码
         if: inputs.repo_source == 'Gitee'
         run: |
-          git clone -b ${{ inputs.target_branch }} --depth 1 https://cyh92:${{ secrets.MY_GITEE_TOKEN }}@gitee.com/${{ env.GITEE_REPO_URL }}.git media
+          git clone -b ${{ inputs.target_branch }} --depth 1 https://gitee.com/${{ env.GITEE_REPO_URL }}.git media
 
       # ====================== 替换 Gradle 下载源为腾讯云 ======================
       - name: Replace Gradle Distribution URL with Tencent Mirror
