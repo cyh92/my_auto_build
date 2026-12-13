@@ -90,7 +90,7 @@ jobs:
         if: ${{ env.commit }}
         uses: actions/setup-python@v6
         with:
-          python-version: '3.8'
+          python-version: '3.11'
 
       - name: Install Python dependencies
         #if: ${{ matrix.userName == 'q215613905' && env.commit }}
