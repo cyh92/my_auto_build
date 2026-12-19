@@ -153,8 +153,8 @@ jobs:
           if [[ "$ADD_SUFFIX" == "true" ]]; then
           sed -i '/buildTypes/,/^}/ { /release {/,/}/ s/}/        applicationIdSuffix ".cyh"\n}/ }' app/build.gradle
           fi
-          cat app/build.gradle
-          ./gradlew assembleRelease
+          # cat app/build.gradle
+          ./gradlew assembleRelease --info
 
       # ================= 核心修改 =================
       # 1. 创建 apks 文件夹
