@@ -221,7 +221,7 @@ jobs:
           gitee_target_commitish: ${{ env.BRANCH }}
       
       - name: Upload Additional Assets Using Release ID
-        if: success() && github.event.inputs.publishGitee == 'xxxx'
+        if: success() && github.event.inputs.publishGitee == 'true'
         uses: nicennnnnnnlee/action-gitee-release@master
         with:
           gitee_action: upload_asset
