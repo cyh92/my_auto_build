@@ -1,4 +1,4 @@
-name: 构建筱筱影视 APK
+name: 构建筱筱悦影 APK
 on:
   # schedule:
   #   - cron: '10 15 * * 2'
