@@ -1,4 +1,4 @@
-name: Update Cloud Variable
+name: 更新云变量
 
 on:
   workflow_dispatch:
@@ -7,6 +7,13 @@ on:
         description: '单节点或多个节点的 JSON'
         required: true
         default: '{"key":"versionName","value":"1.5"}'
+
+  workflow_call:
+    inputs:
+      info:
+        description: '单节点或多个节点的 JSON'
+        required: true
+        type: string
 
 jobs:
   update:
@@ -23,10 +30,10 @@ jobs:
         working-directory: update-cloud-variable
         run: npm install
 
-      - name: Update cloud variable        
+      - name: Update cloud variable
         working-directory: update-cloud-variable
         env:
           softwareId: ${{ secrets.SOFTWARE_ID }}
           OPENID: ${{ secrets.OPENID }}
-          info: ${{ github.event.inputs.info }}
+          info: ${{ inputs.info }}
         run: node update-cloud-variable.js
