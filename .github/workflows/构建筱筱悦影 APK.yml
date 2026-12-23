@@ -218,7 +218,7 @@ jobs:
   update_cloud_variable:
     needs: build
     if: ${{ success() && inputs.update_version == true }}
-    uses: ./.github/workflows/update-cloud-variable.yml
+    uses: ./.github/workflows/更新云变量.yml
     with:
       info: '[{"key":"versionName","value":"${{ needs.build.outputs.version_name }}"},{"key":"tagName","value":"v${{ needs.build.outputs.version_name }}-${{ needs.build.outputs.datetime }}"}]'
     secrets: inherit
