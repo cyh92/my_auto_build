@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       info:
-        description: '单节点或数组 JSON'
+        description: '单节点或多个节点的 JSON'
         required: true
-        default: '{"key":"VersionNumber","value":"1.2"}'
+        default: '{"key":"versionName","value":"1.5"}'
 
 jobs:
   update:
@@ -14,17 +14,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
-          python-version: '3.10'
+          node-version: '20'
 
       - name: Install dependencies
-        run: pip install pycryptodome requests
+        working-directory: update-cloud-variable
+        run: npm install
 
-      - name: Update cloud variable
+      - name: Update cloud variable        
+        working-directory: update-cloud-variable
         env:
-          softwareId: ${{ secrets.SOFTWARE_ID }}   # 从 Secrets 读取原值
-          OPENID: ${{ secrets.OPENID }}            # 32位密钥
-          info: ${{ github.event.inputs.info }}    # 传明文，脚本内加密
-        run: python ./scripts/update_cloud_variable.py
+          softwareId: ${{ secrets.SOFTWARE_ID }}
+          OPENID: ${{ secrets.OPENID }}
+          info: ${{ github.event.inputs.info }}
+        run: node update-cloud-variable.js
