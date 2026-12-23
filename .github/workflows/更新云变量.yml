@@ -1,10 +1,10 @@
-name: 更新云变量
+name: Update Cloud Variable
 
 on:
   workflow_dispatch:
     inputs:
       info:
-        description: '单节点或数组 JSON，如 {"key":"VersionNumber","value":"1.2"} 或 [{"key":"A","value":"1"},{"key":"B","value":"2"}]'
+        description: '单节点或数组 JSON'
         required: true
         default: '{"key":"VersionNumber","value":"1.2"}'
 
@@ -22,9 +22,9 @@ jobs:
       - name: Install dependencies
         run: pip install pycryptodome requests
 
-      - name: Update cloud variables
+      - name: Update cloud variable
         env:
-          SOFTWARE_ID: ${{ secrets.SOFTWARE_ID }}
-          OPENID: ${{ secrets.OPENID }}
-          INFO: ${{ github.event.inputs.info }}
-        run: python ./scripts/update_cloud_variable.py --softwareId "$SOFTWARE_ID" --info "$INFO"
+          softwareId: ${{ secrets.SOFTWARE_ID }}   # 从 Secrets 读取原值
+          OPENID: ${{ secrets.OPENID }}            # 32位密钥
+          info: ${{ github.event.inputs.info }}    # 传明文，脚本内加密
+        run: python ./scripts/update_cloud_variable.py
