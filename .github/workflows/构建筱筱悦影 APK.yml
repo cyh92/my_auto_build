@@ -1,18 +1,16 @@
 name: 构建筱筱悦影 APK
 on:
-  # schedule:
-  #   - cron: '10 15 * * 2'
   workflow_dispatch:
     inputs:
         add_suffix:
           description: '是否追加包名后缀（.cyh）'
           required: true
           default: false
-          type: boolean  # 这就是复选框！
+          type: boolean
         url:
           description: '请输入仓库地址'
           required: true
-          default: 'https://github.com/cyh92/ok-tv.git'  
+          default: 'https://github.com/cyh92/ok-tv.git'
           type: choice
           options:
           - https://github.com/cyh92/ok-tv.git
@@ -37,6 +35,12 @@ on:
           required: false
           type: boolean
           default: false
+        update_version:
+          description: '是否更新版本'
+          required: false
+          type: boolean
+          default: false
+
 run-name: 构建筱筱影视 ${{ github.event.inputs.branch }}
 
 jobs:
@@ -44,8 +48,10 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    outputs:
+      version_name: ${{ steps.version.outputs.version_name }}
+      datetime: ${{ steps.time.outputs.datetime }}
     env:
-      # schedule 时 inputs 为空，用 || 回退到默认值
       REPO_URL: ${{ github.event.inputs.url || 'https://github.com/cyh92/ok-tv.git' }}
       CUSTOM_URL: ${{ github.event.inputs.custom_url || '' }}
       BRANCH: ${{ github.event.inputs.branch || 'fm-new' }}
@@ -69,20 +75,17 @@ jobs:
           fi
           echo "final_url=$final_url" >> $GITHUB_OUTPUT
           echo "最终使用仓库: $final_url"
-      # 1. 先拉取【你自己 GitHub 仓库】所有文件（tv/、jks、脚本）
+
       - name: 检出当前仓库
         uses: actions/checkout@v4
-          # 1. 直接用 git clone 拉取 Gitee 仓库（彻底修复来源问题）
 
-      # ==========【新增 清理旧ok-tv目录】==========
       - name: 清理旧ok-tv目录
         run: rm -rf ./ok-tv
-        
-      - name: 克隆 Gitee ok-tv 代码 (${{ env.BRANCH }} 分支)
+
+      - name: 克隆 ok-tv 代码 (${{ env.BRANCH }} 分支)
         run: |
           git clone --depth 1 -b "$BRANCH" ${{ steps.parse_repo.outputs.final_url }} ok-tv
 
-      # 2. 设置 JDK 17
       - name: 设置 JDK 21
         uses: actions/setup-java@v4
         with:
@@ -90,23 +93,17 @@ jobs:
           distribution: 'temurin'
           cache: gradle
 
-    # 👇 新增：安装 Python 3.10（修复 Chaquopy 报错）
       - name: 设置 Python 3.10
         uses: actions/setup-python@v5
         with:
           python-version: '3.10'
 
       - name: 复制签名&依赖
-        run: |    
+        run: |
           cp -f sign/fm-tv.jks ok-tv/app/fm-tv.jks
-          # 定义路径，方便修改
           SRC_AAR_DIR="${GITHUB_WORKSPACE}/${LIBS_AAR_DIR}"
           TARGET_LIBS="${GITHUB_WORKSPACE}/ok-tv/app/libs"
-          echo "源目录: ${SRC_AAR_DIR}"
-          echo "目标目录: ${TARGET_LIBS}"
           mkdir -p "${TARGET_LIBS}"
-
-          # 源目录不存在 → 直接跳过
           if [ ! -d "${SRC_AAR_DIR}" ]; then
             echo "ℹ️ 源目录不存在，跳过 aar 复制"
           elif ls "${SRC_AAR_DIR}"/*.aar 1> /dev/null 2>&1; then
@@ -115,14 +112,11 @@ jobs:
           else
             echo "ℹ️ 源目录存在，但无 aar 文件，跳过复制"
           fi
-
-          echo "目标目录文件列表："
           ls -la "${TARGET_LIBS}/"
 
-      - name: 配置 APK 签名（终极修复版）
+      - name: 配置 APK 签名
         working-directory: ./ok-tv
         run: |
-          # 1. 全新覆盖创建 local.properties
           cat > local.properties << EOF
           storeFile=fm-tv.jks
           keyAlias=key0
@@ -133,7 +127,6 @@ jobs:
           EOF
           cat local.properties
 
-      # 独立步骤：读取版本号（无警告✅）
       - name: 读取版本号 versionName
         id: version
         working-directory: ./ok-tv
@@ -141,43 +134,34 @@ jobs:
           VERSION_NAME=$(grep -m1 "versionName" app/build.gradle | sed -E 's/.*versionName[ =]"([^"]+)".*/\1/')
           echo "version_name=$VERSION_NAME" >> $GITHUB_OUTPUT
           echo "✅ 版本号：$VERSION_NAME"
-          
-      # 4. 清理 + 构建（确保签名一定生效）
+
       - name: 构建 Release APK
         working-directory: ./ok-tv
         run: |
-         chmod +x gradlew
-         # ==========【新增 gradle clean】==========
-         ./gradlew clean
-         
+          chmod +x gradlew
+          ./gradlew clean
           if [[ "$ADD_SUFFIX" == "true" ]]; then
-          sed -i '/buildTypes/,/^}/ { /release {/,/}/ s/}/        applicationIdSuffix ".cyh"\n}/ }' app/build.gradle
+            sed -i '/buildTypes/,/^}/ { /release {/,/}/ s/}/        applicationIdSuffix ".cyh"\n}/ }' app/build.gradle
           fi
-          # cat app/build.gradle
           ./gradlew assembleRelease --stacktrace
 
-      # ================= 核心修改 =================
-      # 1. 创建 apks 文件夹
       - name: 创建 apks 文件夹
         run: mkdir -p apks
 
-      # 2. 复制所有 release apk 到 apks 目录
       - name: 复制所有 APK 到 apks 目录
         run: |
           find ok-tv/app/build/outputs/apk -name "*.apk" | grep -v debug | xargs -I {} cp {} apks/
 
-      # 3. 读取 apks 目录下所有文件
       - name: 获取所有 APK
         id: apk
         run: echo "files=apks/*" >> $GITHUB_OUTPUT
 
-      # 4. 生成时间
       - name: 获取当前时间
         id: time
         run: |
           echo "datetime=$(date +%Y%m%d%H%M%S)" >> $GITHUB_OUTPUT
           echo "show=$(date +%Y-%m-%d %H:%M:%S)" >> $GITHUB_OUTPUT
-      
+
       - name: 组装Release正文
         id: make_release_body
         run: |
@@ -189,12 +173,11 @@ jobs:
           🌿 分支：${{ env.BRANCH }}
           MY_DELIMITER
           MARKER
-      # 5. 上传（从 apks 目录读取，100% 成功）
+
       - name: 发布到 GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.version.outputs.version_name }}-${{ steps.time.outputs.datetime }}
-           # 👇 这里用 steps.version.outputs.version_name，无警告！
           name: |
             筱筱影视 v${{ steps.version.outputs.version_name }} 
             手动构建版-${{ steps.time.outputs.datetime }} ${{ env.ADD_SUFFIX == 'true' && '✅ 已加后缀' || '❌ 无后缀' }}
@@ -203,7 +186,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-          
       - name: Create Release and Use Output
         if: success() && github.event.inputs.publishGitee == 'true'
         id: create_release
@@ -219,7 +201,7 @@ jobs:
             手动构建版-${{ steps.time.outputs.datetime }} ${{ env.ADD_SUFFIX == 'true' && '✅ 已加后缀' || '❌ 无后缀' }}
           gitee_release_body: ${{ steps.make_release_body.outputs.body }}
           gitee_target_commitish: ${{ env.BRANCH }}
-      
+
       - name: Upload Additional Assets Using Release ID
         if: success() && github.event.inputs.publishGitee == 'true'
         uses: nicennnnnnnlee/action-gitee-release@master
@@ -231,3 +213,12 @@ jobs:
           gitee_release_id: ${{ steps.create_release.outputs.release-id }}
           gitee_files: |
              apks/*.apk
+
+  # ========== 新增：调用工作流 A ==========
+  update_cloud_variable:
+    needs: build
+    if: ${{ success() && inputs.update_version == true }}
+    uses: ./.github/workflows/update-cloud-variable.yml
+    with:
+      info: '[{"key":"versionName","value":"${{ needs.build.outputs.version_name }}"},{"key":"tagName","value":"v${{ needs.build.outputs.version_name }}-${{ needs.build.outputs.datetime }}"}]'
+    secrets: inherit
