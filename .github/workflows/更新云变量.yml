@@ -1,0 +1,30 @@
+name: 更新云变量
+
+on:
+  workflow_dispatch:
+    inputs:
+      info:
+        description: '单节点或数组 JSON，如 {"key":"VersionNumber","value":"1.2"} 或 [{"key":"A","value":"1"},{"key":"B","value":"2"}]'
+        required: true
+        default: '{"key":"VersionNumber","value":"1.2"}'
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Install dependencies
+        run: pip install pycryptodome requests
+
+      - name: Update cloud variables
+        env:
+          SOFTWARE_ID: ${{ secrets.SOFTWARE_ID }}
+          OPENID: ${{ secrets.OPENID }}
+          INFO: ${{ github.event.inputs.info }}
+        run: python ./scripts/update_cloud_variable.py --softwareId "$SOFTWARE_ID" --info "$INFO"
